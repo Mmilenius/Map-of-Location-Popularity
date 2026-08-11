@@ -4,12 +4,13 @@ from .models import Review, ReviewReaction
 
 
 class ReviewSerializer(serializers.ModelSerializer):
-    author = serializers.ReadOnlyField(source='author.username')
+    author = serializers.HiddenField(default=serializers.CurrentUserDefault())
+    author_name = serializers.ReadOnlyField(source='author.username')
     location_name = serializers.ReadOnlyField(source='location.title')
 
     class Meta:
         model = Review
-        fields = ['id', 'location', 'location_name', 'author', 'rating', 'text', 'created_at']
+        fields = ['id', 'location', 'location_name', 'author', 'author_name', 'rating', 'text', 'created_at']
 
         validators = [
             UniqueTogetherValidator(
