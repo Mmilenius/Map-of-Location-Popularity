@@ -1,5 +1,9 @@
 from django.db import models
 from django.contrib.auth.models import User
+from django.db.models import Avg, Count, FloatField, Q, F, ExpressionWrapper
+from django.db.models.functions import Coalesce
+from django.utils import timezone
+from datetime import timedelta
 
 
 class Category(models.Model):
@@ -13,13 +17,26 @@ class LocationQuerySet(models.QuerySet):
     def active(self):
         return self.filter(is_deleted=False)
 
+    def with_stats(self):
+        seven_days_ago = timezone.now() - timedelta(days=7)
+        return self.annotate(
+            avg_rating=Coalesce(Avg('reviews__rating'), 0.0, output_field=FloatField()),
+            reviews_count=Count('reviews', distinct=True),
+            recent_views=Count('views', filter=Q(views__created_at__gte=seven_days_ago), distinct=True)
+        ).annotate(
+            popularity=ExpressionWrapper(
+                F('avg_rating') * 10.0 + F('reviews_count') * 5.0 + F('recent_views') * 1.0,
+                output_field=FloatField()
+            )
+        )
+
 
 class LocationManager(models.Manager):
     def get_queryset(self):
-        return LocationQuerySet(self.model, using=self._db).active()
+        return LocationQuerySet(self.model, using=self._db).active().with_stats()
 
     def all_with_deleted(self):
-        return LocationQuerySet(self.model, using=self._db)
+        return LocationQuerySet(self.model, using=self._db).with_stats()
 
 
 class Location(models.Model):
@@ -45,3 +62,9 @@ class Location(models.Model):
     def soft_delete(self):
         self.is_deleted = True
         self.save()
+
+
+class LocationViewCount(models.Model):
+    location = models.ForeignKey(Location, on_delete=models.CASCADE, related_name='views')
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
