@@ -7,6 +7,11 @@ from django.core.cache import cache
 from rest_framework import filters
 from django_filters.rest_framework import DjangoFilterBackend
 from .filters import LocationFilter
+from django.http import HttpResponse
+from rest_framework.decorators import action
+import pandas as pd
+import hashlib
+from rest_framework.response import Response
 
 class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all()
@@ -26,6 +31,52 @@ class LocationViewSet(viewsets.ModelViewSet):
 
     ordering_fields = ['created_at', 'avg_rating', 'popularity']
     ordering = ['-popularity']
+
+    def list(self, request, *args, **kwargs):
+        query_string = request.META.get('QUERY_STRING', '')
+        cache_key = f"locations_list_{hashlib.md5(query_string.encode('utf-8')).hexdigest()}"
+        
+        cached_data = cache.get(cache_key)
+        if cached_data:
+            return Response(cached_data)
+            
+        response = super().list(request, *args, **kwargs)
+        
+        cache.set(cache_key, response.data, timeout=60*15)
+        
+        return response
+
+    @action(detail=False, methods=['get'])
+    def export(self, request):
+        queryset = self.filter_queryset(self.get_queryset())
+
+        data = []
+        for location in queryset:
+            data.append({
+                'ID': location.id,
+                'Назва': location.title,
+                'Категорія': location.category.name if location.category else '',
+                'Автор': location.author.username if location.author else '',
+                'Рейтинг': location.avg_rating,
+                'К-сть відгуків': location.reviews_count,
+                'Популярність': location.popularity,
+                'Створено': location.created_at.strftime('%Y-%m-%d %H:%M')
+            })
+
+        export_format = request.query_params.get('format', 'json').lower()
+
+        if export_format == 'csv':
+            df = pd.DataFrame(data)
+
+            response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+            response['Content-Disposition'] = 'attachment; filename="locations.csv"'
+
+            df.to_csv(path_or_buf=response, index=False, encoding='utf-8-sig')
+            return response
+
+        else:
+            from rest_framework.response import Response
+            return Response(data)
 
     def perform_create(self, serializer):
         serializer.save(author=self.request.user)
