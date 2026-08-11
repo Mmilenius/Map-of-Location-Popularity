@@ -5,3 +5,4 @@ redis
 django-filter
 pandas
 drf-spectacular
+celery

@@ -1,6 +1,6 @@
-from rest_framework import viewsets
-from rest_framework.permissions import IsAuthenticatedOrReadOnly
-from .models import Category, Location
+from rest_framework import viewsets, status
+from rest_framework.permissions import IsAuthenticatedOrReadOnly, IsAuthenticated
+from .models import Category, Location, LocationSubscription
 from .serializers import CategorySerializer, LocationSerializer
 from .permissions import IsAuthorOrReadOnly
 from django.core.cache import cache
@@ -77,6 +77,19 @@ class LocationViewSet(viewsets.ModelViewSet):
         else:
             from rest_framework.response import Response
             return Response(data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def subscribe(self, request, pk=None):
+        location = self.get_object()
+
+        subscription = LocationSubscription.objects.filter(user=request.user, location=location).first()
+
+        if subscription:
+            subscription.delete()
+            return Response({"detail": "Ви відписалися від оновлень цієї локації."}, status=status.HTTP_200_OK)
+        else:
+            LocationSubscription.objects.create(user=request.user, location=location)
+            return Response({"detail": "Ви успішно підписалися на оновлення!"}, status=status.HTTP_201_CREATED)
 
     def perform_create(self, serializer):
         serializer.save(author=self.request.user)

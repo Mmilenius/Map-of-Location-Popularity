@@ -13,7 +13,10 @@ class ReviewViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
 
     def perform_create(self, serializer):
-        serializer.save(author=self.request.user)
+        review = serializer.save(author=self.request.user)
+
+        from .tasks import send_new_review_email_task
+        send_new_review_email_task.delay(review.id)
 
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated],
             serializer_class=ReviewReactionSerializer)

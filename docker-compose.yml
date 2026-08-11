@@ -8,13 +8,17 @@ services:
       POSTGRES_PASSWORD: password
     ports:
       - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
 
   redis:
-    image: redis:7-alpine
+    image: redis:alpine
     ports:
       - "6379:6379"
+
+  mailhog:
+    image: mailhog/mailhog
+    ports:
+      - "1025:1025" # Порт для відправки (SMTP)
+      - "8025:8025" # Порт для перегляду листів (Web UI)
 
   web:
     build: .
@@ -26,6 +30,7 @@ services:
     depends_on:
       - db
       - redis
+      - mailhog
     environment:
       - DB_NAME=location_db
       - DB_USER=postgres
@@ -34,5 +39,19 @@ services:
       - DB_PORT=5432
       - REDIS_URL=redis://redis:6379/0
 
-volumes:
-  postgres_data:
+  celery:
+    build: .
+    command: celery -A config worker -l info
+    volumes:
+      - .:/app
+    depends_on:
+      - db
+      - redis
+      - mailhog
+    environment:
+      - DB_NAME=location_db
+      - DB_USER=postgres
+      - DB_PASSWORD=password
+      - DB_HOST=db
+      - DB_PORT=5432
+      - REDIS_URL=redis://redis:6379/0
