@@ -4,6 +4,9 @@ from .models import Category, Location
 from .serializers import CategorySerializer, LocationSerializer
 from .permissions import IsAuthorOrReadOnly
 from django.core.cache import cache
+from rest_framework import filters
+from django_filters.rest_framework import DjangoFilterBackend
+from .filters import LocationFilter
 
 class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all()
@@ -14,6 +17,15 @@ class LocationViewSet(viewsets.ModelViewSet):
     queryset = Location.objects.all()
     serializer_class = LocationSerializer
     permission_classes = [IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
+
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+
+    filterset_class = LocationFilter
+
+    search_fields = ['title', 'description']
+
+    ordering_fields = ['created_at', 'avg_rating', 'popularity']
+    ordering = ['-popularity']
 
     def perform_create(self, serializer):
         serializer.save(author=self.request.user)
